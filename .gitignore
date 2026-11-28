@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-tar/
+src-tauri/target/
+src-tauri/gen/android/
+*.tar.gz
+.DS_Store

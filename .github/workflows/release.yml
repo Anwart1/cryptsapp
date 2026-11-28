@@ -1,0 +1,97 @@
+name: Build CryptsApp (Linux, Windows .exe, Android .apk)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux WebKitGTK & GStreamer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Build Tauri Linux Bundles (.deb, .rpm, .AppImage)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v0.1.0
+          releaseName: 'CryptsApp v0.1.0 (Linux, Windows & Android)'
+          releaseBody: 'Zero-Knowledge Encrypted Vault & LAN P2P Messenger'
+          releaseDraft: false
+          prerelease: false
+
+      - name: Create Linux Portable Tarball (.tar.gz)
+        run: |
+          mkdir -p dist-tar/cryptsapp-v0.1.0-linux-x86_64
+          cp src-tauri/target/release/cryptsapp dist-tar/cryptsapp-v0.1.0-linux-x86_64/
+          tar -czvf cryptsapp-v0.1.0-linux-x86_64.tar.gz -C dist-tar cryptsapp-v0.1.0-linux-x86_64
+      - name: Upload Linux Tarball to Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v0.1.0
+          files: cryptsapp-v0.1.0-linux-x86_64.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Build Tauri Windows Installer (.exe & .msi)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v0.1.0
+          releaseName: 'CryptsApp v0.1.0 (Linux, Windows & Android)'
+          releaseDraft: false
+          prerelease: false
+
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK & Build Tools
+        run: |
+          sdkmanager "ndk;26.3.11579264" "platforms;android-34" "build-tools;34.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Initialize & Build Android APK
+        run: |
+          npx tauri android init --ci
+          npx tauri android build --apk --target aarch64
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cryptsapp-android-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
