@@ -6,6 +6,9 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-linux:
     runs-on: ubuntu-24.04
@@ -38,12 +41,9 @@ jobs:
           cp src-tauri/target/release/cryptsapp dist-tar/cryptsapp-v0.1.0-linux-x86_64/
           tar -czvf cryptsapp-v0.1.0-linux-x86_64.tar.gz -C dist-tar cryptsapp-v0.1.0-linux-x86_64
       - name: Upload Linux Tarball to Release
-        uses: softprops/action-gh-release@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: v0.1.0
-          files: cryptsapp-v0.1.0-linux-x86_64.tar.gz
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload v0.1.0 cryptsapp-v0.1.0-linux-x86_64.tar.gz --clobber
 
   build-windows:
     runs-on: windows-latest
