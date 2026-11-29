@@ -89,7 +89,7 @@ pub fn get_my_username() -> String {
     }
     std::env::var("HOSTNAME")
         .or_else(|_| fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()))
-        .unwrap_or_else(|_| "Gentoo-Node".to_string())
+        .unwrap_or_else(|_| "CryptsApp".to_string())
 }
 
 fn now_secs() -> u64 {
