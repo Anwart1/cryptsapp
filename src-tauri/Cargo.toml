@@ -1,6 +1,6 @@
 [package]
 name = "cryptsapp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Encrypted Vault & P2P File Drop"
 authors = ["Anwart"]
 edition = "2021"
