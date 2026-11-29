@@ -997,7 +997,7 @@ export default function App() {
           : undefined
       }
       onWheel={(e) => { if (e.ctrlKey) e.preventDefault(); }}
-      className={`flex ${isMobile ? "flex-col h-dvh" : deviceKind === "tablet" ? "h-dvh" : "h-screen"} w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden overscroll-none font-sans relative`}
+      className={`box-border flex ${isMobile ? "flex-col h-dvh" : deviceKind === "tablet" ? "h-dvh" : "h-screen"} w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden overscroll-none font-sans relative`}
     >
       {/* Mobile WhatsApp-style Top Bar */}
       {isMobile && (
@@ -2124,7 +2124,7 @@ export default function App() {
 
       {/* Mobile WhatsApp-style Bottom Navigation Bar */}
       {isMobile && (
-        <nav className="h-14 bg-[#111b21] border-t border-[#222d34] grid grid-cols-3 items-center shrink-0">
+        <nav className="h-12 bg-[#111b21] border-t border-[#222d34] grid grid-cols-3 items-center shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("vault")}
