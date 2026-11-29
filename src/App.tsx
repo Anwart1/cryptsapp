@@ -124,6 +124,16 @@ function formatSize(bytes: number): string {
 export default function App() {
   const [activeTab, setActiveTab] = useState<"vault" | "p2p">("vault");
   const [selectedPeer, setSelectedPeer] = useState<PeerDevice | null>(null);
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
+  const [mobileP2PView, setMobileP2PView] = useState<"list" | "chat">("list");
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const [peerStatuses, setPeerStatuses] = useState<Record<string, HandshakeState>>({});
   const [peerChats, setPeerChats] = useState<Record<string, ChatItem[]>>({});
@@ -641,6 +651,7 @@ export default function App() {
     setSelectedPeer(peer);
     setReplyTarget(null);
     setUnreadCounts((prev) => ({ ...prev, [peerKey]: 0 }));
+    if (window.innerWidth < 768) setMobileP2PView("chat");
   };
 
   const handleManualConnect = () => {
@@ -954,7 +965,73 @@ export default function App() {
   const activeSessionCount = Object.values(peerStatuses).filter((s) => s === "connected").length;
 
   return (
-    <div className="flex h-screen w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden font-sans relative">
+    <div
+      style={
+        isMobile
+          ? {
+              paddingTop: "max(env(safe-area-inset-top, 0px), 34px)",
+              paddingBottom: "env(safe-area-inset-bottom, 0px)",
+            }
+          : undefined
+      }
+      className={`flex ${isMobile ? "flex-col h-dvh" : "h-screen"} w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden font-sans relative`}
+    >
+      {/* Mobile WhatsApp-style Top Bar */}
+      {isMobile && (
+        <div className="h-13 bg-[#202c33] px-4 flex items-center justify-between border-b border-[#222d34] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {activeTab === "p2p" && mobileP2PView === "chat" && selectedPeer ? (
+              <button
+                onClick={() => setMobileP2PView("list")}
+                className="text-xs font-semibold text-[#00a884] px-2 py-1 rounded bg-[#111b21]"
+              >
+                ← Peers
+              </button>
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-[#00a884] text-[#111b21] flex items-center justify-center shrink-0">
+                <ActiveAvatar size={17} />
+              </div>
+            )}
+            <div className="min-w-0">
+              <h1 className="font-bold text-[17px] leading-tight truncate text-[#e9edef]">
+                {activeTab === "p2p" && mobileP2PView === "chat" && selectedPeer
+                  ? selectedPeer.name
+                  : "CryptsApp"}
+              </h1>
+              <p className="text-[11px] text-[#8696a0] truncate">
+                {activeTab === "vault"
+                  ? isVaultUnlocked
+                    ? "Vault Unlocked • E2EE"
+                    : "Zero-Knowledge Vault"
+                  : mobileP2PView === "chat" && selectedPeer
+                  ? `${selectedPeer.ip}:${selectedPeer.port}`
+                  : `${peers.length} LAN peers nearby`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeTab === "vault" && isVaultUnlocked && (
+              <button
+                onClick={handleLockVault}
+                className="px-2.5 py-1 rounded-full bg-[#111b21] text-[#00a884] text-[11px] font-semibold border border-[#00a884]/40 flex items-center gap-1"
+              >
+                <Lock size={12} /> Lock
+              </button>
+            )}
+            <button
+              onClick={() => setShowSettings(true)}
+              aria-label="Settings"
+              className="p-2 rounded-full text-[#aebac1] hover:bg-[#2a3942]"
+            >
+              <Settings size={18} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Wrapper (Desktop split view vs Mobile single-screen view) */}
+      <div className={`flex flex-1 min-h-0 ${isMobile ? "flex-col w-full" : "w-full"}`}>
       {/* Forward Selector Modal (Multi-Select) */}
       {forwardTarget && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
@@ -1397,7 +1474,7 @@ export default function App() {
       )}
 
       {/* Left Sidebar */}
-      <div className="w-[340px] bg-[#111b21] border-r border-[#222d34] flex flex-col">
+      <div className={`${isMobile ? (activeTab === "p2p" && mobileP2PView === "list" ? "w-full flex-1" : "hidden") : "w-[340px]"} bg-[#111b21] border-r border-[#222d34] flex flex-col min-h-0">
         <div className="h-16 bg-[#202c33] px-4 flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -1583,8 +1660,8 @@ export default function App() {
       </div>
 
       {/* Right Main Area */}
-      <div className="flex-1 flex flex-col bg-[#0b141a]">
-        <div className="h-16 bg-[#202c33] px-5 flex items-center justify-between border-b border-[#222d34]">
+      <div className={`${isMobile ? (activeTab === "vault" || mobileP2PView === "chat" ? "flex-1 w-full" : "hidden") : "flex-1"} flex flex-col bg-[#0b141a] min-h-0">
+        <div className={`${isMobile ? "hidden" : "flex"} h-16 bg-[#202c33] px-5 items-center justify-between border-b border-[#222d34]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-[#005c4b] flex items-center justify-center text-[#00a884]">
               {activeTab === "vault" ? (
@@ -2004,6 +2081,68 @@ export default function App() {
           </button>
         </div>
       </div>
+      </div>
+
+      {/* Mobile WhatsApp-style Bottom Navigation Bar */}
+      {isMobile && (
+        <nav className="h-14 bg-[#111b21] border-t border-[#222d34] grid grid-cols-3 items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("vault")}
+            className="flex flex-col items-center justify-center gap-0.5 py-1"
+          >
+            <span
+              className={`px-4 py-0.5 rounded-full flex items-center justify-center transition ${
+                activeTab === "vault" ? "bg-[#005c4b] text-[#00a884]" : "text-[#8696a0]"
+              }`}
+            >
+              <Lock size={17} />
+            </span>
+            <span
+              className={`text-[11px] font-medium ${
+                activeTab === "vault" ? "text-[#e9edef] font-semibold" : "text-[#8696a0]"
+              }`}
+            >
+              Vault
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("p2p");
+              setMobileP2PView("list");
+            }}
+            className="flex flex-col items-center justify-center gap-0.5 py-1 relative"
+          >
+            <span
+              className={`px-4 py-0.5 rounded-full flex items-center justify-center transition ${
+                activeTab === "p2p" ? "bg-[#005c4b] text-[#00a884]" : "text-[#8696a0]"
+              }`}
+            >
+              <Wifi size={17} />
+            </span>
+            <span
+              className={`text-[11px] font-medium ${
+                activeTab === "p2p" ? "text-[#e9edef] font-semibold" : "text-[#8696a0]"
+              }`}
+            >
+              P2P ({peers.length})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            className="flex flex-col items-center justify-center gap-0.5 py-1"
+          >
+            <span className="px-4 py-0.5 rounded-full flex items-center justify-center text-[#8696a0]">
+              <Settings size={17} />
+            </span>
+            <span className="text-[11px] font-medium text-[#8696a0]">Settings</span>
+          </button>
+        </nav>
+      )}
     </div>
   );
 }
