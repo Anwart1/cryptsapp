@@ -124,17 +124,31 @@ function formatSize(bytes: number): string {
 export default function App() {
   const [activeTab, setActiveTab] = useState<"vault" | "p2p">("vault");
   const [selectedPeer, setSelectedPeer] = useState<PeerDevice | null>(null);
-  const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== "undefined" ? window.innerWidth < 768 : false
-  );
+  const [deviceKind, setDeviceKind] = useState<"phone" | "tablet" | "desktop">(() => {
+    if (typeof window === "undefined") return "desktop";
+    const w = window.innerWidth;
+    if (w < 640) return "phone";
+    if (w < 1024) return "tablet";
+    return "desktop";
+  });
+  const isMobile = deviceKind === "phone";
   const [mobileP2PView, setMobileP2PView] = useState<"list" | "chat">("list");
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const detectDevice = () => {
+      const w = window.innerWidth;
+      if (w < 640) setDeviceKind("phone");
+      else if (w < 1024) setDeviceKind("tablet");
+      else setDeviceKind("desktop");
+    };
+    detectDevice();
+    window.addEventListener("resize", detectDevice);
+    window.addEventListener("orientationchange", detectDevice);
+    return () => {
+      window.removeEventListener("resize", detectDevice);
+      window.removeEventListener("orientationchange", detectDevice);
+    };
   }, []);
-
   const [peerStatuses, setPeerStatuses] = useState<Record<string, HandshakeState>>({});
   const [peerChats, setPeerChats] = useState<Record<string, ChatItem[]>>({});
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
@@ -975,7 +989,8 @@ export default function App() {
           }
           : undefined
       }
-      className={`flex ${isMobile ? "flex-col h-dvh" : "h-screen"} w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden font-sans relative`}
+      onWheel={(e) => { if (e.ctrlKey) e.preventDefault(); }}
+      className={`flex ${isMobile ? "flex-col h-dvh" : deviceKind === "tablet" ? "h-dvh" : "h-screen"} w-screen bg-[#0b141a] text-[#e9edef] select-none overflow-hidden overscroll-none font-sans relative`}
     >
       {/* Mobile WhatsApp-style Top Bar */}
       {isMobile && (
@@ -1496,7 +1511,7 @@ export default function App() {
         )}
 
         {/* Left Sidebar */}
-        <div className={`${isMobile ? (activeTab === "p2p" && mobileP2PView === "list" ? "w-full flex-1" : "hidden") : "w-[340px]"} bg-[#111b21] border-r border-[#222d34] flex flex-col min-h-0`}>
+        <div className={`${isMobile ? (activeTab === "p2p" && mobileP2PView === "list" ? "w-full flex-1" : "hidden") : deviceKind === "tablet" ? "w-[270px]" : "w-[340px]"} bg-[#111b21] border-r border-[#222d34] flex flex-col min-h-0`}>
           <div className={`${isMobile ? "hidden" : "flex"} h-16 bg-[#202c33] px-4 items-center justify-between`}>
             <div className="flex items-center gap-3 min-w-0">
               <button
