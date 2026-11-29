@@ -991,7 +991,7 @@ export default function App() {
       style={
         isMobile
           ? {
-            paddingTop: "max(env(safe-area-inset-top, 0px), 42px)",
+            paddingTop: "max(env(safe-area-inset-top, 0px), 24px)",
             paddingBottom: "max(env(safe-area-inset-bottom, 0px), 8px)",
           }
           : undefined
@@ -1519,7 +1519,7 @@ export default function App() {
 
         {/* Left Sidebar */}
         <div className={`${isMobile ? (activeTab === "p2p" && mobileP2PView === "list" ? "w-full flex-1" : "hidden") : deviceKind === "tablet" ? "w-[270px]" : "w-[340px]"} bg-[#111b21] border-r border-[#222d34] flex flex-col min-h-0`}>
-          <div className={`${isMobile ? "hidden" : "flex"} h-16 bg-[#202c33] px-4 items-center justify-between`}>
+          <div className={`${(isMobile || (typeof window !== "undefined" && window.innerWidth < 768)) && activeTab === "vault" && !isVaultUnlocked ? "hidden" : "flex"} h-14 sm:h-16 bg-[#202c33] px-3 sm:px-4 items-center gap-2 sm:gap-3 shrink-0`}>
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setShowSettings(true)}
@@ -1789,7 +1789,7 @@ export default function App() {
               {hasVaultSetup === false ? (
                 <form
                   onSubmit={handleSetupVaultPassword}
-                  className="bg-[#202c33] border border-[#2a3942] rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4"
+                  className="bg-[#202c33] border border-[#2a3942] rounded-2xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-2.5 sm:space-y-4"
                 >
                   <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#00a884]/20 text-[#00a884] flex items-center justify-center mx-auto">
                     <KeyRound size={24} />
@@ -1847,7 +1847,7 @@ export default function App() {
               ) : (
                 <form
                   onSubmit={handleUnlockVault}
-                  className="bg-[#202c33] border border-[#2a3942] rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4"
+                  className="bg-[#202c33] border border-[#2a3942] rounded-2xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-2.5 sm:space-y-4"
                 >
                   <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#00a884]/20 text-[#00a884] flex items-center justify-center mx-auto">
                     <Lock size={24} />
