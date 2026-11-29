@@ -92,8 +92,12 @@ jobs:
         run: |
           npx tauri android init --ci
           npx tauri android build --apk --ci
-      - name: Upload Android APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: cryptsapp-android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+      - name: Sign & Upload Android APK to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          KEYSTORE=/tmp/release.keystore
+          keytool -genkey -v -keystore $KEYSTORE -alias cryptsapp -keyalg RSA -keysize 2048 -validity 10000 -storepass cryptsapp123 -keypass cryptsapp123 -dname "CN=CryptsApp, OU=Dev, O=Anwart1, L=Midnapore, ST=WB, C=IN"
+          UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks $KEYSTORE --ks-pass pass:cryptsapp123 --key-pass pass:cryptsapp123 --out cryptsapp-v0.1.0-android-universal.apk "$UNSIGNED_APK"
+          gh release upload v0.1.0 cryptsapp-v0.1.0-android-universal.apk --clobber
