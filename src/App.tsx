@@ -466,13 +466,20 @@ export default function App() {
           time: now,
         });
       } else if (data.event_type === "read_ack" && data.msg_id) {
-        const readIds = new Set(data.msg_id.split(",").filter(Boolean));
-        setPeerChats((prev) => ({
-          ...prev,
-          [peerKey]: (prev[peerKey] || []).map((m) =>
-            m.sender === "me" && readIds.has(m.id) ? { ...m, isRead: true } : m
-          ),
-        }));
+        const readIds = new Set(
+          data.msg_id
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0)
+        );
+        if (readIds.size > 0) {
+          setPeerChats((prev) => ({
+            ...prev,
+            [peerKey]: (prev[peerKey] || []).map((m) =>
+              m.sender === "me" && m.id && readIds.has(m.id) ? { ...m, isRead: true } : m
+            ),
+          }));
+        }
       } else if (data.event_type === "delete_msg" && data.msg_id) {
         const targetId = data.msg_id;
         setPeerChats((prev) => ({
