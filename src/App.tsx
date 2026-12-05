@@ -475,7 +475,7 @@ export default function App() {
   useEffect(() => {
     const interval = setInterval(() => {
       invoke<PeerDevice[]>("get_nearby_peers").then(setPeers).catch(() => { });
-      invoke<number>("get_my_p2p_port").then((p) => p && setMyPort(p));
+      invoke<number>("get_my_p2p_port").then((p) => p && setMyPort(p)).catch(() => {});
       invoke<SessionInfo[]>("get_active_sessions").then(setActiveSessions).catch(() => { });
     }, 2000);
 
@@ -2142,6 +2142,7 @@ export default function App() {
           )}
 
           {/* Input Bar */}
+          {(!((isMobile || (typeof window !== "undefined" && window.innerWidth < 768)) && activeTab === "vault" && !isVaultUnlocked)) && (
           <div className="h-16 bg-[#202c33] px-3 sm:px-4 flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               onClick={handleAttachFile}
@@ -2178,6 +2179,7 @@ export default function App() {
               <Send size={18} />
             </button>
           </div>
+        )}
         </div>
       </div>
 

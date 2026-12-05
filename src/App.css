@@ -2,13 +2,13 @@
 
 /* Mobile Android Safe Area & Responsive Fix */
 body {
-  padding-top: env(safe-area-inset-top, 28px);
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   overflow-x: hidden;
 }
 @media (max-width: 600px) {
   header, .top-bar, .app-header {
-    padding-top: max(env(safe-area-inset-top), 32px) !important;
+    padding-top: env(safe-area-inset-top, 0px);
   }
 }
 /* Fixed Dark Viewport & Zero-Zoom Guard */

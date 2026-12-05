@@ -1,4 +1,4 @@
-name: Build CryptsApp (Linux, Windows .exe, Android .apk)
+name: Build CryptsApp v1.0.0 (Linux & Windows)
 
 on:
   push:
@@ -29,21 +29,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v0.1.1
-          releaseName: 'CryptsApp v0.1.1 (Linux, Windows & Android)'
-          releaseBody: 'Zero-Knowledge Encrypted Vault & LAN P2P Messenger'
+          tagName: v1.0.0
+          releaseName: 'CryptsApp v1.0.0 (Linux & Windows)'
+          releaseBody: 'First Stable Desktop Release: Zero-Knowledge Encrypted Vault & LAN P2P Messenger'
           releaseDraft: false
           prerelease: false
 
       - name: Create Linux Portable Tarball (.tar.gz)
         run: |
-          mkdir -p dist-tar/cryptsapp-v0.1.1-linux-x86_64
-          cp src-tauri/target/release/cryptsapp dist-tar/cryptsapp-v0.1.1-linux-x86_64/
-          tar -czvf cryptsapp-v0.1.1-linux-x86_64.tar.gz -C dist-tar cryptsapp-v0.1.1-linux-x86_64
+          mkdir -p dist-tar/cryptsapp-v1.0.0-linux-x86_64
+          cp src-tauri/target/release/cryptsapp dist-tar/cryptsapp-v1.0.0-linux-x86_64/
+          tar -czvf cryptsapp-v1.0.0-linux-x86_64.tar.gz -C dist-tar cryptsapp-v1.0.0-linux-x86_64
       - name: Upload Linux Tarball to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload v0.1.1 cryptsapp-v0.1.1-linux-x86_64.tar.gz --clobber
+        run: gh release upload v1.0.0 cryptsapp-v1.0.0-linux-x86_64.tar.gz --clobber
 
   build-windows:
     runs-on: windows-latest
@@ -60,44 +60,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v0.1.1
-          releaseName: 'CryptsApp v0.1.1 (Linux, Windows & Android)'
+          tagName: v1.0.0
+          releaseName: 'CryptsApp v1.0.0 (Linux & Windows)'
           releaseDraft: false
           prerelease: false
-
-  build-android:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-      - name: Setup Android SDK & NDK
-        run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
-      - name: Install Frontend Dependencies
-        run: npm install
-      - name: Initialize & Build Android APK
-        run: |
-          npx tauri android init --ci
-          npx tauri android build --apk --ci
-      - name: Sign & Upload Android APK to Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          KEYSTORE=/tmp/release.keystore
-          keytool -genkey -v -keystore $KEYSTORE -alias cryptsapp -keyalg RSA -keysize 2048 -validity 10000 -storepass cryptsapp123 -keypass cryptsapp123 -dname "CN=CryptsApp, OU=Dev, O=Anwart1, L=Midnapore, ST=WB, C=IN"
-          UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks $KEYSTORE --ks-pass pass:cryptsapp123 --key-pass pass:cryptsapp123 --out cryptsapp-v0.1.1-android-universal.apk "$UNSIGNED_APK"
-          gh release upload v0.1.1 cryptsapp-v0.1.1-android-universal.apk --clobber
