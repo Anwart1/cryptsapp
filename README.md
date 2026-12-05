@@ -1,5 +1,8 @@
 # 🛡️ CryptsApp
 
+[![OpenSSF Best Practices](https://bestpractices.dev/projects/17508/badge)](https://bestpractices.dev/projects/17508)
+
+
 **CryptsApp** is a cross-platform, zero-knowledge **Encrypted Personal Vault** and **End-to-End Encrypted (E2EE) LAN Peer-to-Peer Messenger** built with **Rust**, **Tauri v2**, and **React + TypeScript**.
 
 ---
