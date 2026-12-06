@@ -2,6 +2,7 @@ use crate::crypto::{decrypt_with_raw_key, encrypt_with_raw_key};
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -92,6 +93,23 @@ pub fn get_my_username() -> String {
         .unwrap_or_else(|_| "CryptsApp".to_string())
 }
 
+pub fn compute_sas_code(local_pub: &[u8; 32], remote_pub: &[u8; 32]) -> String {
+    let mut first = *local_pub;
+    let mut second = *remote_pub;
+    if first > second {
+        std::mem::swap(&mut first, &mut second);
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(b"CRYPTSAPP_SAS_V1");
+    hasher.update(first);
+    hasher.update(second);
+    let digest = hasher.finalize();
+    format!(
+        "{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}",
+        digest[0], digest[1], digest[2], digest[3], digest[4], digest[5]
+    )
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -157,6 +175,9 @@ pub fn start_p2p_engine(
                     return;
                 }
                 let msg_len = u32::from_be_bytes(len_buf) as usize;
+                if msg_len == 0 || msg_len > 64 * 1024 * 1024 {
+                    return;
+                }
 
                 let mut enc_buf = vec![0u8; msg_len];
                 if socket.read_exact(&mut enc_buf).await.is_err() {
@@ -175,6 +196,7 @@ pub fn start_p2p_engine(
                                     pub_arr.copy_from_slice(&packet.payload);
                                     let hex_pub: String =
                                         pub_arr.iter().map(|b| format!("{:02x}", b)).collect();
+                                    let sas = compute_sas_code(eph_pub.as_bytes(), &pub_arr);
 
                                     let _ = app_handle.emit(
                                         "p2p-event",
@@ -184,7 +206,7 @@ pub fn start_p2p_engine(
                                             sender_ip,
                                             sender_port: packet.sender_port,
                                             kind: "handshake_req".into(),
-                                            msg_id: None,
+                                            msg_id: Some(sas),
                                             reply_to: None,
                                             text: hex_pub,
                                             saved_path: None,
@@ -197,9 +219,24 @@ pub fn start_p2p_engine(
                                     let mut peer_sess_pub = [0u8; 32];
                                     peer_sess_pub.copy_from_slice(&packet.payload);
 
-                                    if let Some(my_secret) =
-                                        pending_ref.lock().unwrap().remove(&peer_key)
-                                    {
+                                    let removed_secret = {
+                                        let mut guard = pending_ref.lock().unwrap();
+                                        guard.remove(&peer_key).or_else(|| {
+                                            let suffix = format!(":{}", packet.sender_port);
+                                            guard
+                                                .keys()
+                                                .find(|k| k.ends_with(&suffix))
+                                                .cloned()
+                                                .and_then(|k| guard.remove(&k))
+                                        })
+                                    };
+
+                                    if let Some(my_secret) = removed_secret {
+                                        let my_pub = PublicKey::from(&my_secret);
+                                        let sas = compute_sas_code(
+                                            my_pub.as_bytes(),
+                                            &peer_sess_pub,
+                                        );
                                         let shared = my_secret
                                             .diffie_hellman(&PublicKey::from(peer_sess_pub));
                                         sessions_ref.lock().unwrap().insert(
@@ -220,7 +257,7 @@ pub fn start_p2p_engine(
                                                 sender_ip,
                                                 sender_port: packet.sender_port,
                                                 kind: "handshake_ack".into(),
-                                                msg_id: None,
+                                                msg_id: Some(sas),
                                                 reply_to: None,
                                                 text: "E2EE Session Established".into(),
                                                 saved_path: None,

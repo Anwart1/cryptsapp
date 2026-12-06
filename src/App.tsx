@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { open, save, ask } from "@tauri-apps/plugin-dialog";
 import PdfRamViewer from "./PdfRamViewer";
@@ -237,6 +238,7 @@ export default function App() {
   selectedPeerKeyRef.current = selectedPeer ? `${selectedPeer.ip}:${selectedPeer.port}` : "";
 
   const [myPort, setMyPort] = useState<number>(0);
+  const [appVersion, setAppVersion] = useState<string>("1.1.0");
   const [manualAddr, setManualAddr] = useState<string>("127.0.0.1:");
   const [peers, setPeers] = useState<PeerDevice[]>([]);
 
@@ -287,6 +289,9 @@ export default function App() {
     invoke<boolean>("vault_has_password")
       .then((exists) => setHasVaultSetup(exists))
       .catch(() => setHasVaultSetup(false));
+    getVersion()
+      .then((v) => v && setAppVersion(v))
+      .catch(() => {});
   }, []);
 
   const loadVaultFiles = () => {
@@ -1589,11 +1594,16 @@ export default function App() {
               </button>
               <div className="min-w-0">
                 <h1 className="font-semibold text-base tracking-wide truncate">CryptsApp</h1>
-                <p className="text-xs text-[#8696a0] flex items-center gap-1 font-mono truncate">
-                  <span className="w-2 h-2 rounded-full bg-[#00a884] inline-block shrink-0"></span>
-                  <span className="truncate">{username || "Node"}</span>
-                  {myPort ? `:${myPort}` : ""}
-                </p>
+                <div className="text-xs text-[#8696a0] flex items-center gap-1.5 font-mono truncate">
+                  <span className="flex items-center gap-1 min-w-0 truncate">
+                    <span className="w-2 h-2 rounded-full bg-[#00a884] inline-block shrink-0"></span>
+                    <span className="truncate">{username || "Node"}</span>
+                    {myPort ? `:${myPort}` : ""}
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#111b21] text-[#00a884] border border-[#00a884]/30 shrink-0">
+                    v{appVersion}
+                  </span>
+                </div>
               </div>
             </div>
 

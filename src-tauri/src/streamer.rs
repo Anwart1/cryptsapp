@@ -16,6 +16,7 @@ const TAG_SIZE: usize = 16;
 const ENC_CHUNK_SIZE: usize = CHUNK_SIZE + TAG_SIZE;
 const MAGIC_V2: &[u8; 8] = b"CRYPTSV2";
 const HEADER_V2_LEN: u64 = 36;
+const HARDENED_HEADERS: &str = "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\nPragma: no-cache\r\nX-Content-Type-Options: nosniff\r\n";
 
 pub struct ActiveStream {
     pub token: String,
@@ -39,6 +40,32 @@ pub fn generate_token() -> String {
     let mut bytes = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..ab.len() {
+        diff |= ab[i] ^ bb[i];
+    }
+    diff == 0
+}
+
+fn extract_query_token(request_line: &str) -> Option<&str> {
+    let target = request_line.split_whitespace().nth(1)?;
+    let (_, query) = target.split_once('?')?;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == "token" && !v.is_empty() {
+                return Some(v);
+            }
+        }
+    }
+    None
 }
 
 pub fn detect_mime(file_name: &str) -> &'static str {
@@ -189,11 +216,11 @@ pub fn start_stream_server(state: StreamState) {
                 }
 
                 if request_line.starts_with("OPTIONS ") {
-                    let _ = writer
-                        .write_all(
-                            b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range\r\n\r\n",
-                        )
-                        .await;
+                    let hdr = format!(
+                        "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{}\r\nAccess-Control-Allow-Headers: Range\r\n{}\r\n",
+                        port, HARDENED_HEADERS
+                    );
+                    let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
                 }
 
@@ -224,27 +251,28 @@ pub fn start_stream_server(state: StreamState) {
                     total_size,
                 )) = active
                 else {
-                    let _ = writer
-                        .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
-                        .await;
+                    let hdr = format!(
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n{}\r\n",
+                        HARDENED_HEADERS
+                    );
+                    let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
                 };
 
-                if !request_line.contains(&token) {
-                    let _ = writer
-                        .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
-                        .await;
+                let provided_token = extract_query_token(&request_line).unwrap_or("");
+                if !constant_time_eq(provided_token, &token) {
+                    let hdr = format!(
+                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n{}\r\n",
+                        HARDENED_HEADERS
+                    );
+                    let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
                 }
 
                 if is_head {
                     let hdr = format!(
-                        "HTTP/1.1 200 OK\r\n\
-                         Content-Type: {}\r\n\
-                         Accept-Ranges: bytes\r\n\
-                         Content-Length: {}\r\n\
-                         Access-Control-Allow-Origin: *\r\n\r\n",
-                        mime_type, total_size
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}\r\n",
+                        mime_type, total_size, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     let _ = writer.flush().await;
@@ -253,8 +281,8 @@ pub fn start_stream_server(state: StreamState) {
 
                 if total_size == 0 {
                     let hdr = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: 0\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
-                        mime_type
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: 0\r\n{}\r\n",
+                        mime_type, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
@@ -275,9 +303,11 @@ pub fn start_stream_server(state: StreamState) {
                 };
 
                 if start > end || start >= total_size {
-                    let _ = writer
-                        .write_all(b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n")
-                        .await;
+                    let hdr = format!(
+                        "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n{}\r\n",
+                        HARDENED_HEADERS
+                    );
+                    let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
                 }
 
@@ -295,11 +325,11 @@ pub fn start_stream_server(state: StreamState) {
                     {
                         Ok(Ok(d)) => d,
                         _ => {
-                            let _ = writer
-                                .write_all(
-                                    b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n",
-                                )
-                                .await;
+                            let hdr = format!(
+                                "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n{}\r\n",
+                                HARDENED_HEADERS
+                            );
+                            let _ = writer.write_all(hdr.as_bytes()).await;
                             return;
                         }
                     }
@@ -308,22 +338,13 @@ pub fn start_stream_server(state: StreamState) {
                 let len = chunk_data.len();
                 let headers = if is_partial {
                     format!(
-                        "HTTP/1.1 206 Partial Content\r\n\
-                         Content-Type: {}\r\n\
-                         Accept-Ranges: bytes\r\n\
-                         Content-Range: bytes {}-{}/{}\r\n\
-                         Content-Length: {}\r\n\
-                         Access-Control-Allow-Origin: *\r\n\r\n",
-                        mime_type, start, end, total_size, len
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\n{}\r\n",
+                        mime_type, start, end, total_size, len, HARDENED_HEADERS
                     )
                 } else {
                     format!(
-                        "HTTP/1.1 200 OK\r\n\
-                         Content-Type: {}\r\n\
-                         Accept-Ranges: bytes\r\n\
-                         Content-Length: {}\r\n\
-                         Access-Control-Allow-Origin: *\r\n\r\n",
-                        mime_type, len
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}\r\n",
+                        mime_type, len, HARDENED_HEADERS
                     )
                 };
 
@@ -396,6 +417,6 @@ pub fn prepare_stream(
         total_size,
     });
 
-    let url = format!("http://localhost:{}/stream?token={}", port, token);
+    let url = format!("http://127.0.0.1:{}/stream?token={}", port, token);
     Ok((url, mime, total_size, text_preview))
 }

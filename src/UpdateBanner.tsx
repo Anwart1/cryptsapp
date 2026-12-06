@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 
-const CURRENT_VERSION = "0.1.1";
+const FALLBACK_VERSION = "1.1.0";
 const REPO_API = "https://api.github.com/repos/Anwart1/cryptsapp/releases/latest";
 
+function parseSemver(v: string): number[] {
+  return v
+    .trim()
+    .replace(/^v/i, "")
+    .split("-")[0]
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
+}
+
 function isNewer(latest: string, current: string): boolean {
-  const a = latest.replace(/^v/, "").split(".").map(Number);
-  const b = current.replace(/^v/, "").split(".").map(Number);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+  const a = parseSemver(latest);
+  const b = parseSemver(current);
+  const len = Math.max(a.length, b.length, 3);
+  for (let i = 0; i < len; i++) {
     const diff = (a[i] || 0) - (b[i] || 0);
     if (diff > 0) return true;
     if (diff < 0) return false;
@@ -20,21 +31,29 @@ export function UpdateBanner() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(REPO_API, {
-      headers: { Accept: "application/vnd.github+json" },
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && data.tag_name && isNewer(data.tag_name, CURRENT_VERSION)) {
+
+    (async () => {
+      try {
+        const currentVer = await getVersion().catch(() => FALLBACK_VERSION);
+        const res = await fetch(REPO_API, {
+          headers: { Accept: "application/vnd.github+json" },
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.tag_name && isNewer(data.tag_name, currentVer)) {
           setUpdateInfo({
             version: data.tag_name,
             url: data.html_url || "https://github.com/Anwart1/cryptsapp/releases/latest",
             notes: (data.name || "").trim(),
           });
+        } else {
+          setUpdateInfo(null);
         }
-      })
-      .catch(() => {});
+      } catch {
+      }
+    })();
+
     return () => controller.abort();
   }, []);
 

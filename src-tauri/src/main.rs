@@ -17,13 +17,13 @@ static INIT_ENV: extern "C" fn() = {
     extern "C" fn init() {
         unsafe {
             setenv(
-                b"WEBKIT_DISABLE_DMABUF_RENDERER\0".as_ptr() as *const core::ffi::c_char,
-                b"1\0".as_ptr() as *const core::ffi::c_char,
+                c"WEBKIT_DISABLE_DMABUF_RENDERER".as_ptr() as *const core::ffi::c_char,
+                c"1".as_ptr() as *const core::ffi::c_char,
                 0,
             );
             setenv(
-                b"WEBKIT_DISABLE_COMPOSITING_MODE\0".as_ptr() as *const core::ffi::c_char,
-                b"1\0".as_ptr() as *const core::ffi::c_char,
+                c"WEBKIT_DISABLE_COMPOSITING_MODE".as_ptr() as *const core::ffi::c_char,
+                c"1".as_ptr() as *const core::ffi::c_char,
                 0,
             );
         }

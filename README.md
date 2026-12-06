@@ -54,3 +54,9 @@ Tauri uses the system **WebKitGTK** engine and **GStreamer** for inline media pl
 ## 📜 License
 
 Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
+
+## Security & Threat Model
+- **Zero-Knowledge Vault:** Uses Argon2id key derivation and ChaCha20-Poly1305 (`64 KB` chunked `CRYPTSV2` streaming). Localhost streaming binds to `127.0.0.1` with a per-session token and `Cache-Control: no-store` headers.
+- **LAN P2P Messenger:** Uses X25519 key exchange, explicit connection approval, and SAS verification codes (`compute_sas_code`).
+- **Important Caveats:** This is an experimental single-author project without an independent security audit. It does not protect against a compromised OS/malware, unverified MITM on untrusted networks, or OS swap exposure. See [`SECURITY.md`](SECURITY.md) for full details.
+- See [`CHANGELOG.md`](CHANGELOG.md) for release history and security updates.
