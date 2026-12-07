@@ -42,6 +42,10 @@ pub struct ActiveStream {
 pub type StreamState = Arc<Mutex<Option<ActiveStream>>>;
 pub type CustomCorsOrigins = Arc<Mutex<Vec<String>>>;
 
+pub fn default_origins_vec() -> Vec<String> {
+    DEFAULT_STREAM_ORIGINS.iter().map(|s| s.to_string()).collect()
+}
+
 static STREAM_PORT: AtomicU16 = AtomicU16::new(0);
 
 pub fn get_stream_port() -> u16 {
@@ -80,17 +84,14 @@ fn extract_query_token(request_line: &str) -> Option<&str> {
     None
 }
 
-fn is_origin_allowed(origin: &str, custom_origins: &[String]) -> bool {
+fn is_origin_allowed(origin: &str, allowed_origins: &[String]) -> bool {
     let trimmed = origin.trim();
-    if DEFAULT_STREAM_ORIGINS.contains(&trimmed) {
-        return true;
-    }
-    custom_origins.iter().any(|c| c.trim() == trimmed)
+    allowed_origins.iter().any(|c| c.trim() == trimmed)
 }
 
-fn build_cors_headers(origin: Option<&str>, custom_origins: &[String]) -> String {
+fn build_cors_headers(origin: Option<&str>, allowed_origins: &[String]) -> String {
     let acao_line = match origin {
-        Some(o) if is_origin_allowed(o, custom_origins) => {
+        Some(o) if is_origin_allowed(o, allowed_origins) => {
             format!("Access-Control-Allow-Origin: {}\r\n", o.trim())
         }
         _ => String::new(),
@@ -106,15 +107,11 @@ fn build_cors_headers(origin: Option<&str>, custom_origins: &[String]) -> String
 pub fn get_stream_allowed_origins(
     custom_origins: State<'_, CustomCorsOrigins>,
 ) -> Result<(Vec<String>, Vec<String>), String> {
-    let defaults = DEFAULT_STREAM_ORIGINS
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let customs = custom_origins
+    let active = custom_origins
         .lock()
         .map_err(|_| "Failed to lock CORS origins".to_string())?
         .clone();
-    Ok((defaults, customs))
+    Ok((active, default_origins_vec()))
 }
 
 #[tauri::command]
@@ -129,7 +126,7 @@ pub fn add_stream_allowed_origin(
     let mut guard = custom_origins
         .lock()
         .map_err(|_| "Failed to lock CORS origins".to_string())?;
-    if !DEFAULT_STREAM_ORIGINS.contains(&cleaned.as_str()) && !guard.contains(&cleaned) {
+    if !guard.contains(&cleaned) {
         guard.push(cleaned);
     }
     Ok(guard.clone())
@@ -144,7 +141,7 @@ pub fn remove_stream_allowed_origin(
     let mut guard = custom_origins
         .lock()
         .map_err(|_| "Failed to lock CORS origins".to_string())?;
-    guard.retain(|item| item != cleaned);
+    guard.retain(|item| item.trim() != cleaned);
     Ok(guard.clone())
 }
 
@@ -155,7 +152,7 @@ pub fn reset_stream_allowed_origins(
     let mut guard = custom_origins
         .lock()
         .map_err(|_| "Failed to lock CORS origins".to_string())?;
-    guard.clear();
+    *guard = default_origins_vec();
     Ok(guard.clone())
 }
 

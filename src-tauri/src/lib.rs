@@ -523,7 +523,7 @@ pub fn run() {
     let stream_srv = stream.clone();
     let dev_name = p2p::get_my_username();
 
-    let custom_origins: streamer::CustomCorsOrigins = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let custom_origins: streamer::CustomCorsOrigins = std::sync::Arc::new(std::sync::Mutex::new(streamer::default_origins_vec()));
     let custom_origins_srv = custom_origins.clone();
 
     tauri::Builder::default()

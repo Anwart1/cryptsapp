@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.2] - 2026-12-07 — Bug Fix
+
+### Changed
+- Pre-populated allowed stream CORS origins with default Tauri origins in a single configurable list so users can remove default entries individually or restore them with **Reset Defaults**.
+- Added a Windows NSIS installer firewall hook (`src-tauri/nsis/firewall.nsh`) wired via `tauri.conf.json` to add/remove `CryptsApp` firewall rules during install and uninstall.
+
 ## [1.1.1] - 2026-12-07 — Security Update
 
 ### Security

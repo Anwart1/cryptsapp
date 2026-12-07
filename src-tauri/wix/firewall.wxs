@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Property Id="NetshExe" Value="netsh.exe" />
+    <Property Id="AddFwInCmd" Value='advfirewall firewall add rule name="CryptsApp P2P" dir=in action=allow program="[INSTALLDIR]cryptsapp.exe" enable=yes profile=private,domain' />
+    <Property Id="AddFwOutCmd" Value='advfirewall firewall add rule name="CryptsApp P2P Out" dir=out action=allow program="[INSTALLDIR]cryptsapp.exe" enable=yes profile=private,domain' />
+    <Property Id="DelFwInCmd" Value='advfirewall firewall delete rule name="CryptsApp P2P"' />
+    <Property Id="DelFwOutCmd" Value='advfirewall firewall delete rule name="CryptsApp P2P Out"' />
+
+    <CustomAction Id="AddCryptsAppFwIn" Property="NetshExe" ExeCommand="[AddFwInCmd]" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="AddCryptsAppFwOut" Property="NetshExe" ExeCommand="[AddFwOutCmd]" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="DelCryptsAppFwIn" Property="NetshExe" ExeCommand="[DelFwInCmd]" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="DelCryptsAppFwOut" Property="NetshExe" ExeCommand="[DelFwOutCmd]" Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="CryptsAppFirewallRule" Guid="8E4A6F1C-9B2D-4C7A-A135-6D9F2E4B8C10">
+        <RegistryValue Root="HKCU"
+                       Key="Software\CryptsApp\Firewall"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <InstallExecuteSequence>
+      <Custom Action="AddCryptsAppFwIn" Before="InstallFinalize">NOT Installed AND NOT REMOVE</Custom>
+      <Custom Action="AddCryptsAppFwOut" After="AddCryptsAppFwIn">NOT Installed AND NOT REMOVE</Custom>
+      <Custom Action="DelCryptsAppFwIn" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="DelCryptsAppFwOut" After="DelCryptsAppFwIn">REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

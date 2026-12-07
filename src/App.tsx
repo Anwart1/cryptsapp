@@ -443,11 +443,11 @@ export default function App() {
 
   const refreshStreamOrigins = async () => {
     try {
-      const [defaults, customs] = await invoke<[string[], string[]]>(
+      const [active, defaults] = await invoke<[string[], string[]]>(
         "get_stream_allowed_origins"
       );
+      setCustomStreamOrigins(active);
       setDefaultStreamOrigins(defaults);
-      setCustomStreamOrigins(customs);
       setStreamOriginError(null);
     } catch (err) {
       setStreamOriginError(String(err));
@@ -1547,35 +1547,17 @@ export default function App() {
                       Loopback Stream Allowed Origins
                     </h4>
                     <p className="text-xs text-[#8696a0] mt-0.5 leading-relaxed">
-                      Default Tauri origins stay enabled automatically. Add custom origins for local dev or streaming targets.
+                      Pre-filled with default Tauri origins. Remove any entry you do not want or add custom origins.
                     </p>
                   </div>
-                  {customStreamOrigins.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleResetStreamOrigins}
-                      className="px-2.5 py-1 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-[#aebac1] border border-[#2a3942] text-[11px] font-medium shrink-0 transition cursor-pointer"
-                    >
-                      Reset Custom
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleResetStreamOrigins}
+                    className="px-2.5 py-1 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-[#aebac1] border border-[#2a3942] text-[11px] font-medium shrink-0 transition cursor-pointer"
+                  >
+                    Reset Defaults
+                  </button>
                 </div>
-
-                {defaultStreamOrigins.length > 0 && (
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] text-[#8696a0] block">Default Origins</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {defaultStreamOrigins.map((origin) => (
-                        <span
-                          key={origin}
-                          className="px-2 py-0.5 rounded bg-[#00a884]/15 text-[#00a884] border border-[#00a884]/30 text-[11px] font-mono"
-                        >
-                          {origin}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
 
                 <form onSubmit={handleAddStreamOrigin} className="flex gap-2">
                   <input
@@ -1597,26 +1579,42 @@ export default function App() {
                   <p className="text-xs text-red-400">{streamOriginError}</p>
                 )}
 
-                {customStreamOrigins.length > 0 && (
-                  <div className="space-y-1.5 pt-1 border-t border-[#222d34]">
-                    <span className="text-[11px] text-[#8696a0] block">Custom Origins</span>
-                    {customStreamOrigins.map((origin) => (
-                      <div
-                        key={origin}
-                        className="flex items-center justify-between gap-2 bg-[#202c33] px-3 py-1.5 rounded-lg border border-[#2a3942] text-xs font-mono text-[#e9edef]"
-                      >
-                        <span className="truncate">{origin}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveStreamOrigin(origin)}
-                          className="text-red-400 hover:text-red-300 text-[11px] font-sans font-medium shrink-0 cursor-pointer"
+                <div className="space-y-1.5 pt-1 border-t border-[#222d34]">
+                  <span className="text-[11px] text-[#8696a0] block">
+                    Allowed Origins ({customStreamOrigins.length})
+                  </span>
+                  {customStreamOrigins.length === 0 ? (
+                    <p className="text-xs text-[#8696a0] py-1">
+                      No origins allowed right now. Click Reset Defaults or add one above.
+                    </p>
+                  ) : (
+                    customStreamOrigins.map((origin) => {
+                      const isDefault = defaultStreamOrigins.includes(origin);
+                      return (
+                        <div
+                          key={origin}
+                          className="flex items-center justify-between gap-2 bg-[#202c33] px-3 py-1.5 rounded-lg border border-[#2a3942] text-xs font-mono text-[#e9edef]"
                         >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="truncate">{origin}</span>
+                            {isDefault && (
+                              <span className="px-1.5 py-0.2 rounded bg-[#00a884]/15 text-[#00a884] border border-[#00a884]/30 text-[10px] font-sans shrink-0">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStreamOrigin(origin)}
+                            className="text-red-400 hover:text-red-300 text-[11px] font-sans font-medium shrink-0 cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
               <div className="bg-red-950/25 p-4 rounded-xl border border-red-500/40 space-y-3">
