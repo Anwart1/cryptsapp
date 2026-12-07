@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3] - 2026-12-07 — Windows Bug Fix 1
+
+### Fixed
+- Enabled `SO_REUSEADDR` (`socket2`) on the UDP beacon socket in `src-tauri/src/p2p.rs` so multiple windows on the same Windows machine can auto-discover each other in P2P Radar.
+- Fixed the WiX v3 firewall fragment (`src-tauri/wix/firewall.wxs`) to use pure `netsh` `CustomAction` entries without requiring an external `FirewallExtension` binary in `candle.exe`.
+- Kept all allowed loopback stream CORS origins in a single list pre-populated with defaults so users can remove any default entry individually or restore via **Reset Defaults**.
+
 ## [1.1.2] - 2026-12-07 — Bug Fix
 
 ### Changed

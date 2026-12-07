@@ -485,12 +485,29 @@ fn upsert_peer(peers: &PeerMap, name: String, ip: String, port: u16) {
     }
 }
 
+fn bind_reusable_udp_socket(port: u16) -> Option<UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
+    let _ = sock.set_reuse_address(true);
+    #[cfg(unix)]
+    let _ = sock.set_reuse_port(true);
+    let _ = sock.set_nonblocking(true);
+    let _ = sock.set_broadcast(true);
+
+    let addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port);
+    sock.bind(&addr.into()).ok()?;
+
+    let std_sock: std::net::UdpSocket = sock.into();
+    UdpSocket::from_std(std_sock).ok()
+}
+
 fn start_local_udp_beacon(my_ip: String, my_port: u16, peers: PeerMap) {
     tauri::async_runtime::spawn(async move {
         let mut bound_socket = None;
         for p in 45890..45899 {
-            if let Ok(sock) = UdpSocket::bind(("0.0.0.0", p)).await {
-                let _ = sock.set_broadcast(true);
+            if let Some(sock) = bind_reusable_udp_socket(p) {
                 bound_socket = Some(sock);
                 break;
             }
