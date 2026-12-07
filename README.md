@@ -60,3 +60,13 @@ Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LI
 - **LAN P2P Messenger:** Uses X25519 key exchange, explicit connection approval, and SAS verification codes (`compute_sas_code`).
 - **Important Caveats:** This is an experimental single-author project without an independent security audit. It does not protect against a compromised OS/malware, unverified MITM on untrusted networks, or OS swap exposure. See [`SECURITY.md`](SECURITY.md) for full details.
 - See [`CHANGELOG.md`](CHANGELOG.md) for release history and security updates.
+
+### Windows Installation Note (SmartScreen Warning)
+
+Because pre-built Windows binaries (`.exe` / `.msi`) are currently **not signed with a commercial code-signing certificate**, Windows Defender SmartScreen may show a **"Windows protected your PC"** prompt on first launch.
+
+To run the installer:
+1. Click **More info** on the SmartScreen dialog.
+2. Click **Run anyway**.
+
+If you prefer not to run unsigned binaries, you can verify the release `SHA-256` checksums or build CryptsApp directly from source using Cargo and Node.js.
