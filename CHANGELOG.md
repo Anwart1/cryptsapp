@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.1] - 2026-12-07 — Security Update
+
+### Security
+- Replaced permissive CORS headers on the local loopback media streaming server (`streamer.rs`) with a strict origin allowlist.
+- Hardened stream responses with `Vary: Origin`, `X-Content-Type-Options: nosniff`, and `no-store` cache headers.
+
+### Added
+- Dynamic Tauri commands (`get_stream_allowed_origins`, `add_stream_allowed_origin`, `remove_stream_allowed_origin`, `reset_stream_allowed_origins`) to manage trusted streaming origins at runtime.
+- **Loopback Stream Allowed Origins** section in the Settings modal to view default Tauri origins and add, remove, or reset custom origins.
+
+### Fixed
+- Managed `CustomCorsOrigins` as a dedicated Tauri state to ensure safe runtime access across stream commands and the TCP server.
+- Resolved Clippy lint warnings in `streamer.rs`.
+
 All notable changes to **CryptsApp** are documented in this file.
 
 ## [v1.1.0] - 2026-12-06

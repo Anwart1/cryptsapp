@@ -523,6 +523,9 @@ pub fn run() {
     let stream_srv = stream.clone();
     let dev_name = p2p::get_my_username();
 
+    let custom_origins: streamer::CustomCorsOrigins = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let custom_origins_srv = custom_origins.clone();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -534,9 +537,10 @@ pub fn run() {
                 sessions_eng,
                 pending_eng,
             );
-            streamer::start_stream_server(stream_srv);
+            streamer::start_stream_server(stream_srv, custom_origins_srv);
             Ok(())
         })
+        .manage(custom_origins)
         .manage(AppState {
             peers,
             sessions,
@@ -568,7 +572,11 @@ pub fn run() {
             get_device_name,
             set_username,
             get_my_p2p_port,
-            get_nearby_peers
+            get_nearby_peers,
+            streamer::get_stream_allowed_origins,
+            streamer::add_stream_allowed_origin,
+            streamer::remove_stream_allowed_origin,
+            streamer::reset_stream_allowed_origins,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

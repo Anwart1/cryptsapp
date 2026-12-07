@@ -9,6 +9,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
+use tauri::State;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
@@ -17,6 +18,15 @@ const ENC_CHUNK_SIZE: usize = CHUNK_SIZE + TAG_SIZE;
 const MAGIC_V2: &[u8; 8] = b"CRYPTSV2";
 const HEADER_V2_LEN: u64 = 36;
 const HARDENED_HEADERS: &str = "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\nPragma: no-cache\r\nX-Content-Type-Options: nosniff\r\n";
+
+pub const DEFAULT_STREAM_ORIGINS: &[&str] = &[
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+    "tauri://localhost",
+    "https://tauri.localhost",
+    "http://tauri.localhost",
+    "null",
+];
 
 pub struct ActiveStream {
     pub token: String,
@@ -30,6 +40,8 @@ pub struct ActiveStream {
 }
 
 pub type StreamState = Arc<Mutex<Option<ActiveStream>>>;
+pub type CustomCorsOrigins = Arc<Mutex<Vec<String>>>;
+
 static STREAM_PORT: AtomicU16 = AtomicU16::new(0);
 
 pub fn get_stream_port() -> u16 {
@@ -66,6 +78,85 @@ fn extract_query_token(request_line: &str) -> Option<&str> {
         }
     }
     None
+}
+
+fn is_origin_allowed(origin: &str, custom_origins: &[String]) -> bool {
+    let trimmed = origin.trim();
+    if DEFAULT_STREAM_ORIGINS.contains(&trimmed) {
+        return true;
+    }
+    custom_origins.iter().any(|c| c.trim() == trimmed)
+}
+
+fn build_cors_headers(origin: Option<&str>, custom_origins: &[String]) -> String {
+    let acao_line = match origin {
+        Some(o) if is_origin_allowed(o, custom_origins) => {
+            format!("Access-Control-Allow-Origin: {}\r\n", o.trim())
+        }
+        _ => String::new(),
+    };
+
+    format!(
+        "{}Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range, Content-Type, Authorization\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nVary: Origin\r\n",
+        acao_line
+    )
+}
+
+#[tauri::command]
+pub fn get_stream_allowed_origins(
+    custom_origins: State<'_, CustomCorsOrigins>,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let defaults = DEFAULT_STREAM_ORIGINS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let customs = custom_origins
+        .lock()
+        .map_err(|_| "Failed to lock CORS origins".to_string())?
+        .clone();
+    Ok((defaults, customs))
+}
+
+#[tauri::command]
+pub fn add_stream_allowed_origin(
+    origin: String,
+    custom_origins: State<'_, CustomCorsOrigins>,
+) -> Result<Vec<String>, String> {
+    let cleaned = origin.trim().to_string();
+    if cleaned.is_empty() || cleaned == "*" {
+        return Err("Enter a valid origin (e.g. http://localhost:5173)".to_string());
+    }
+    let mut guard = custom_origins
+        .lock()
+        .map_err(|_| "Failed to lock CORS origins".to_string())?;
+    if !DEFAULT_STREAM_ORIGINS.contains(&cleaned.as_str()) && !guard.contains(&cleaned) {
+        guard.push(cleaned);
+    }
+    Ok(guard.clone())
+}
+
+#[tauri::command]
+pub fn remove_stream_allowed_origin(
+    origin: String,
+    custom_origins: State<'_, CustomCorsOrigins>,
+) -> Result<Vec<String>, String> {
+    let cleaned = origin.trim();
+    let mut guard = custom_origins
+        .lock()
+        .map_err(|_| "Failed to lock CORS origins".to_string())?;
+    guard.retain(|item| item != cleaned);
+    Ok(guard.clone())
+}
+
+#[tauri::command]
+pub fn reset_stream_allowed_origins(
+    custom_origins: State<'_, CustomCorsOrigins>,
+) -> Result<Vec<String>, String> {
+    let mut guard = custom_origins
+        .lock()
+        .map_err(|_| "Failed to lock CORS origins".to_string())?;
+    guard.clear();
+    Ok(guard.clone())
 }
 
 pub fn detect_mime(file_name: &str) -> &'static str {
@@ -176,7 +267,39 @@ fn read_range_fast(
     Ok(result)
 }
 
-pub fn start_stream_server(state: StreamState) {
+fn parse_byte_range(range_val: &str, total_size: u64) -> Result<(u64, u64), ()> {
+    let spec = range_val.trim();
+    let spec = spec.strip_prefix("bytes=").ok_or(())?;
+    let (start_str, end_str) = spec.split_once('-').ok_or(())?;
+    let start_str = start_str.trim();
+    let end_str = end_str.trim();
+
+    if start_str.is_empty() {
+        let suffix_len: u64 = end_str.parse().map_err(|_| ())?;
+        if suffix_len == 0 || total_size == 0 {
+            return Err(());
+        }
+        let start = total_size.saturating_sub(suffix_len);
+        Ok((start, total_size - 1))
+    } else {
+        let start: u64 = start_str.parse().map_err(|_| ())?;
+        if start >= total_size {
+            return Err(());
+        }
+        let end = if end_str.is_empty() {
+            std::cmp::min(total_size - 1, start + 4 * 1024 * 1024 - 1)
+        } else {
+            let parsed_end: u64 = end_str.parse().map_err(|_| ())?;
+            std::cmp::min(parsed_end, total_size - 1)
+        };
+        if start > end {
+            return Err(());
+        }
+        Ok((start, end))
+    }
+}
+
+pub fn start_stream_server(state: StreamState, custom_origins: CustomCorsOrigins) {
     tauri::async_runtime::spawn(async move {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -186,6 +309,7 @@ pub fn start_stream_server(state: StreamState) {
 
         while let Ok((mut socket, _)) = listener.accept().await {
             let state_ref = state.clone();
+            let origins_ref = custom_origins.clone();
             tokio::spawn(async move {
                 let (reader_half, mut writer) = socket.split();
                 let mut reader = BufReader::new(reader_half);
@@ -197,6 +321,7 @@ pub fn start_stream_server(state: StreamState) {
 
                 let is_head = request_line.starts_with("HEAD ");
                 let mut range_header: Option<String> = None;
+                let mut origin_header: Option<String> = None;
 
                 loop {
                     let mut line = String::new();
@@ -207,20 +332,30 @@ pub fn start_stream_server(state: StreamState) {
                     if trimmed.is_empty() {
                         break;
                     }
-                    if let Some(val) = trimmed
-                        .strip_prefix("Range:")
-                        .or_else(|| trimmed.strip_prefix("range:"))
-                    {
-                        range_header = Some(val.trim().to_string());
+                    if let Some((k, v)) = trimmed.split_once(':') {
+                        let key_lower = k.trim().to_ascii_lowercase();
+                        let val = v.trim();
+                        if key_lower == "range" {
+                            range_header = Some(val.to_string());
+                        } else if key_lower == "origin" {
+                            origin_header = Some(val.to_string());
+                        }
                     }
                 }
 
+                let customs_snapshot = origins_ref
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                let cors = build_cors_headers(origin_header.as_deref(), &customs_snapshot);
+
                 if request_line.starts_with("OPTIONS ") {
                     let hdr = format!(
-                        "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{}\r\nAccess-Control-Allow-Headers: Range\r\n{}\r\n",
-                        port, HARDENED_HEADERS
+                        "HTTP/1.1 204 No Content\r\n{}{}\r\n",
+                        cors, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
+                    let _ = writer.flush().await;
                     return;
                 }
 
@@ -252,8 +387,8 @@ pub fn start_stream_server(state: StreamState) {
                 )) = active
                 else {
                     let hdr = format!(
-                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n{}\r\n",
-                        HARDENED_HEADERS
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n{}{}\r\n",
+                        cors, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
@@ -262,8 +397,8 @@ pub fn start_stream_server(state: StreamState) {
                 let provided_token = extract_query_token(&request_line).unwrap_or("");
                 if !constant_time_eq(provided_token, &token) {
                     let hdr = format!(
-                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n{}\r\n",
-                        HARDENED_HEADERS
+                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n{}{}\r\n",
+                        cors, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
@@ -271,8 +406,8 @@ pub fn start_stream_server(state: StreamState) {
 
                 if is_head {
                     let hdr = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}\r\n",
-                        mime_type, total_size, HARDENED_HEADERS
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}{}\r\n",
+                        mime_type, total_size, cors, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     let _ = writer.flush().await;
@@ -281,35 +416,28 @@ pub fn start_stream_server(state: StreamState) {
 
                 if total_size == 0 {
                     let hdr = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: 0\r\n{}\r\n",
-                        mime_type, HARDENED_HEADERS
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: 0\r\n{}{}\r\n",
+                        mime_type, cors, HARDENED_HEADERS
                     );
                     let _ = writer.write_all(hdr.as_bytes()).await;
                     return;
                 }
 
-                let (start, end, is_partial) = if let Some(r) = range_header {
-                    let r = r.trim_start_matches("bytes=");
-                    let parts: Vec<&str> = r.split('-').collect();
-                    let s = parts.first().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-                    let req_end = parts.get(1).and_then(|v| v.parse::<u64>().ok());
-                    let max_end = std::cmp::min(total_size - 1, s + 2 * 1024 * 1024 - 1);
-                    let e = req_end
-                        .map(|re| std::cmp::min(re, total_size - 1))
-                        .unwrap_or(max_end);
-                    (s, e, true)
+                let (start, end, is_partial) = if let Some(ref r) = range_header {
+                    match parse_byte_range(r, total_size) {
+                        Ok((s, e)) => (s, e, true),
+                        Err(()) => {
+                            let hdr = format!(
+                                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\n{}{}\r\n",
+                                total_size, cors, HARDENED_HEADERS
+                            );
+                            let _ = writer.write_all(hdr.as_bytes()).await;
+                            return;
+                        }
+                    }
                 } else {
                     (0, total_size - 1, false)
                 };
-
-                if start > end || start >= total_size {
-                    let hdr = format!(
-                        "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n{}\r\n",
-                        HARDENED_HEADERS
-                    );
-                    let _ = writer.write_all(hdr.as_bytes()).await;
-                    return;
-                }
 
                 let chunk_data = if !is_v2 {
                     if let Some(plain) = legacy_plain {
@@ -326,8 +454,8 @@ pub fn start_stream_server(state: StreamState) {
                         Ok(Ok(d)) => d,
                         _ => {
                             let hdr = format!(
-                                "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n{}\r\n",
-                                HARDENED_HEADERS
+                                "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n{}{}\r\n",
+                                cors, HARDENED_HEADERS
                             );
                             let _ = writer.write_all(hdr.as_bytes()).await;
                             return;
@@ -338,13 +466,13 @@ pub fn start_stream_server(state: StreamState) {
                 let len = chunk_data.len();
                 let headers = if is_partial {
                     format!(
-                        "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\n{}\r\n",
-                        mime_type, start, end, total_size, len, HARDENED_HEADERS
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\n{}{}\r\n",
+                        mime_type, start, end, total_size, len, cors, HARDENED_HEADERS
                     )
                 } else {
                     format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}\r\n",
-                        mime_type, len, HARDENED_HEADERS
+                        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{}{}\r\n",
+                        mime_type, len, cors, HARDENED_HEADERS
                     )
                 };
 

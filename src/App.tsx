@@ -228,6 +228,10 @@ export default function App() {
   );
   const [autoCancelEnabled, setAutoCancelEnabled] = useState<boolean>(false);
   const [inactivityMinutes, setInactivityMinutes] = useState<number>(10);
+  const [defaultStreamOrigins, setDefaultStreamOrigins] = useState<string[]>([]);
+  const [customStreamOrigins, setCustomStreamOrigins] = useState<string[]>([]);
+  const [newStreamOrigin, setNewStreamOrigin] = useState<string>("");
+  const [streamOriginError, setStreamOriginError] = useState<string | null>(null);
 
   const lastActivityRef = useRef<Record<string, number>>({});
   const peerStatusesRef = useRef<Record<string, HandshakeState>>({});
@@ -435,6 +439,63 @@ export default function App() {
   const handleAvatarChange = (id: string) => {
     setAvatarId(id);
     localStorage.setItem("cryptsapp_avatar", id);
+  };
+
+  const refreshStreamOrigins = async () => {
+    try {
+      const [defaults, customs] = await invoke<[string[], string[]]>(
+        "get_stream_allowed_origins"
+      );
+      setDefaultStreamOrigins(defaults);
+      setCustomStreamOrigins(customs);
+      setStreamOriginError(null);
+    } catch (err) {
+      setStreamOriginError(String(err));
+    }
+  };
+
+  useEffect(() => {
+    if (showSettings) {
+      refreshStreamOrigins();
+    }
+  }, [showSettings]);
+
+  const handleAddStreamOrigin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const candidate = newStreamOrigin.trim();
+    if (!candidate) return;
+    try {
+      const updated = await invoke<string[]>("add_stream_allowed_origin", {
+        origin: candidate,
+      });
+      setCustomStreamOrigins(updated);
+      setNewStreamOrigin("");
+      setStreamOriginError(null);
+    } catch (err) {
+      setStreamOriginError(String(err));
+    }
+  };
+
+  const handleRemoveStreamOrigin = async (origin: string) => {
+    try {
+      const updated = await invoke<string[]>("remove_stream_allowed_origin", {
+        origin,
+      });
+      setCustomStreamOrigins(updated);
+      setStreamOriginError(null);
+    } catch (err) {
+      setStreamOriginError(String(err));
+    }
+  };
+
+  const handleResetStreamOrigins = async () => {
+    try {
+      const updated = await invoke<string[]>("reset_stream_allowed_origins");
+      setCustomStreamOrigins(updated);
+      setStreamOriginError(null);
+    } catch (err) {
+      setStreamOriginError(String(err));
+    }
   };
 
   useEffect(() => {
@@ -1477,6 +1538,85 @@ export default function App() {
                     })}
                   </div>
                 </div>
+              </div>
+
+              <div className="bg-[#111b21] p-4 rounded-xl border border-[#2a3942] space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-medium text-[#e9edef]">
+                      Loopback Stream Allowed Origins
+                    </h4>
+                    <p className="text-xs text-[#8696a0] mt-0.5 leading-relaxed">
+                      Default Tauri origins stay enabled automatically. Add custom origins for local dev or streaming targets.
+                    </p>
+                  </div>
+                  {customStreamOrigins.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetStreamOrigins}
+                      className="px-2.5 py-1 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-[#aebac1] border border-[#2a3942] text-[11px] font-medium shrink-0 transition cursor-pointer"
+                    >
+                      Reset Custom
+                    </button>
+                  )}
+                </div>
+
+                {defaultStreamOrigins.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#8696a0] block">Default Origins</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {defaultStreamOrigins.map((origin) => (
+                        <span
+                          key={origin}
+                          className="px-2 py-0.5 rounded bg-[#00a884]/15 text-[#00a884] border border-[#00a884]/30 text-[11px] font-mono"
+                        >
+                          {origin}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleAddStreamOrigin} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newStreamOrigin}
+                    onChange={(e) => setNewStreamOrigin(e.target.value)}
+                    placeholder="e.g. http://localhost:5173"
+                    className="flex-1 min-w-0 bg-[#202c33] text-xs font-mono text-[#e9edef] placeholder-[#8696a0] px-3 py-2 rounded-lg border border-[#2a3942] focus:border-[#00a884] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 rounded-lg bg-[#00a884] hover:bg-[#008f6f] text-[#111b21] text-xs font-semibold shrink-0 transition cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </form>
+
+                {streamOriginError && (
+                  <p className="text-xs text-red-400">{streamOriginError}</p>
+                )}
+
+                {customStreamOrigins.length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-[#222d34]">
+                    <span className="text-[11px] text-[#8696a0] block">Custom Origins</span>
+                    {customStreamOrigins.map((origin) => (
+                      <div
+                        key={origin}
+                        className="flex items-center justify-between gap-2 bg-[#202c33] px-3 py-1.5 rounded-lg border border-[#2a3942] text-xs font-mono text-[#e9edef]"
+                      >
+                        <span className="truncate">{origin}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveStreamOrigin(origin)}
+                          className="text-red-400 hover:text-red-300 text-[11px] font-sans font-medium shrink-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="bg-red-950/25 p-4 rounded-xl border border-red-500/40 space-y-3">
