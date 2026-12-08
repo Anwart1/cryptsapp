@@ -485,29 +485,22 @@ fn upsert_peer(peers: &PeerMap, name: String, ip: String, port: u16) {
     }
 }
 
-fn bind_reusable_udp_socket(port: u16) -> Option<UdpSocket> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    use std::net::{Ipv4Addr, SocketAddrV4};
-
-    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
-    let _ = sock.set_reuse_address(true);
-    #[cfg(unix)]
-    let _ = sock.set_reuse_port(true);
-    let _ = sock.set_nonblocking(true);
-    let _ = sock.set_broadcast(true);
-
-    let addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port);
-    sock.bind(&addr.into()).ok()?;
-
-    let std_sock: std::net::UdpSocket = sock.into();
-    UdpSocket::from_std(std_sock).ok()
+fn compute_subnet_broadcast(local_ip: &str) -> Option<String> {
+    let parts: Vec<&str> = local_ip.split('.').collect();
+    if parts.len() == 4 && local_ip != "127.0.0.1" {
+        Some(format!("{}.{}.{}.255", parts[0], parts[1], parts[2]))
+    } else {
+        None
+    }
 }
 
 fn start_local_udp_beacon(my_ip: String, my_port: u16, peers: PeerMap) {
     tauri::async_runtime::spawn(async move {
         let mut bound_socket = None;
+        // Exclusive bind on 45890..45899 so Windows doesn't steal packets via SO_REUSEADDR
         for p in 45890..45899 {
-            if let Some(sock) = bind_reusable_udp_socket(p) {
+            if let Ok(sock) = UdpSocket::bind(("0.0.0.0", p)).await {
+                let _ = sock.set_broadcast(true);
                 bound_socket = Some(sock);
                 break;
             }
@@ -547,9 +540,13 @@ fn start_local_udp_beacon(my_ip: String, my_port: u16, peers: PeerMap) {
             loop {
                 let current_name = get_my_username().replace('|', "_");
                 let payload = format!("CRYPTSAPP_BEACON|{}|{}|{}", current_name, my_ip, my_port);
+                let subnet_bcast = compute_subnet_broadcast(&my_ip);
                 for target_port in 45890..45899 {
                     let _ = sock.send_to(payload.as_bytes(), ("127.0.0.1", target_port)).await;
                     let _ = sock.send_to(payload.as_bytes(), ("255.255.255.255", target_port)).await;
+                    if let Some(ref bcast) = subnet_bcast {
+                        let _ = sock.send_to(payload.as_bytes(), (bcast.as_str(), target_port)).await;
+                    }
                 }
                 if let Ok(mut map) = peers.lock() {
                     let cutoff = now_secs().saturating_sub(6);
